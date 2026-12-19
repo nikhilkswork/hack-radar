@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import hashlib
 import re
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Tuple
 from pydantic import BaseModel, Field, field_validator
 
 def parse_flexible_date(val: Any) -> Optional[datetime]:
@@ -73,8 +73,6 @@ def extract_prize_amount(prize_str: Optional[str]) -> Tuple[Optional[float], Opt
     except Exception:
         return None, currency
 
-
-from typing import Tuple
 
 class HackathonEvent(BaseModel):
     source: str

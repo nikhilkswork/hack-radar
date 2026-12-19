@@ -17,7 +17,7 @@ DEFAULT_SOURCES = [
         "display_name": "Tathva (NIT Calicut)",
         "base_url": "https://api.tathva.org/api/events/all",
         "source_type": "api",
-        "enabled": True,
+        "enabled": False,  # Retired: Tathva fest is over (see RETIRED_SOURCES)
         "trust_status": "trusted",
         "parser_class": "TathvaSourceAdapter",
     },
@@ -86,9 +86,13 @@ DEFAULT_SOURCES = [
     }
 ]
 
+# Sources that must stay off even if an existing database still has them enabled.
+# The adapter stays registered so old rows and health checks still work.
+RETIRED_SOURCES = {"tathva"}
+
 
 def init_database(db: Session):
-    """Seed initial sources if not present"""
+    """Seed initial sources if not present, and switch off retired ones."""
     for src in DEFAULT_SOURCES:
         existing = db.query(Source).filter(Source.name == src["name"]).first()
         if not existing:
@@ -102,6 +106,10 @@ def init_database(db: Session):
                 parser_class=src["parser_class"],
             )
             db.add(source_obj)
+
+    for src in db.query(Source).filter(Source.name.in_(RETIRED_SOURCES), Source.enabled == True).all():
+        src.enabled = False
+        logger.info(f"Disabled retired source '{src.name}'")
     db.commit()
 
 

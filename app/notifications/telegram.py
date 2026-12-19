@@ -1,7 +1,7 @@
 import os
 from datetime import datetime, timezone
 import logging
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Tuple
 import requests
 from app.config import settings
 from app.models.hackathon import HackathonEvent

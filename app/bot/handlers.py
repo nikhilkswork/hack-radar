@@ -22,7 +22,7 @@ def handle_start(db: Session, chat_id: int, user_data: Dict[str, Any]) -> Tuple[
 
     text = (
         "👋 <b>Welcome to HackRadar 🚨</b>\n\n"
-        "I monitor trusted hackathon sources (Devfolio, Unstop, Devpost, MLH, Tathva, etc.) "
+        "I monitor trusted hackathon sources (Devfolio, Unstop, Devpost, MLH, etc.) "
         "and notify you instantly when new opportunities matching your preferences appear.\n\n"
         "Let’s configure your alert preferences!\n\n"
         "<b>Available Commands:</b>\n"
