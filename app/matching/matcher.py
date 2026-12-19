@@ -1,7 +1,10 @@
 import re
-from typing import List, Tuple, Dict, Any
+from typing import List, Tuple
 from app.models.hackathon import HackathonEvent
-from app.database.schema import User, UserPreference
+from app.database.schema import User
+from app.matching.location import (
+    classify_location, KERALA, ONLINE, INDIA_FAR, INDIA_UNKNOWN, ABROAD
+)
 
 # Category synonyms and keyword mapping for robust semantic matching
 CATEGORY_KEYWORDS = {
@@ -48,59 +51,41 @@ CATEGORY_KEYWORDS = {
     ]
 }
 
-INDIAN_STATES = [
-    "kerala", "karnataka", "tamil nadu", "maharashtra", "delhi", "telangana",
-    "andhra pradesh", "gujarat", "west bengal", "uttar pradesh", "rajasthan",
-    "punjab", "haryana", "bihar", "madhya pradesh"
-]
-
-INDIAN_CITIES = [
-    "bangalore", "bengaluru", "mumbai", "delhi", "new delhi", "hyderabad",
-    "chennai", "kolkata", "pune", "kochi", "cochin", "calicut", "kozhikode",
-    "trivandrum", "thiruvananthapuram", "noida", "gurgaon", "gurugram", "ahmedabad"
-]
-
-
 def match_location(pref_locations: List[str], event: HackathonEvent) -> Tuple[bool, str]:
-    """Check if event matches user location preference"""
-    if not pref_locations or "Anywhere" in pref_locations:
-        return True, "Location: Anywhere"
+    """
+    Check if event matches user location preference.
 
-    # Online match
-    if event.online and ("Online" in pref_locations or "Anywhere" in pref_locations):
-        return True, "Mode/Location: Online"
+    "Kerala"        offline/hybrid events in Kerala
+    "Online"        online events (and hybrid ones outside Kerala)
+    "India"         any offline event in India; far ones are labelled as such
+    "International" offline events outside India
+    anything else   matched as text against the event's location fields
+    """
+    info = classify_location(event)
 
-    # Normalize event location strings
+    if not pref_locations:
+        return True, f"Location: Anywhere ({info.label})"
+
     loc_text = " ".join(filter(None, [
-        event.location or "",
-        event.city or "",
-        event.state or "",
-        event.country or "",
-        event.title or ""
+        event.location, event.city, event.state, event.country, event.title
     ])).lower()
 
     for target in pref_locations:
         t_low = target.lower().strip()
         if t_low == "anywhere":
-            return True, "Location: Anywhere"
-        if t_low == "online" and event.online:
-            return True, "Location: Online"
-        if t_low == "india":
-            if event.country and "india" in event.country.lower():
-                return True, "Location: India"
-            if any(st in loc_text for st in INDIAN_STATES) or any(ct in loc_text for ct in INDIAN_CITIES):
-                return True, "Location: India"
-        elif t_low == "international":
-            # If not India and not empty
-            is_india = (event.country and "india" in event.country.lower()) or any(st in loc_text for st in INDIAN_STATES)
-            if not is_india and not event.online and loc_text.strip():
-                return True, "Location: International"
-        else:
-            # Exact or substring match for state/city
-            if t_low in loc_text:
-                return True, f"Location match: {target}"
+            return True, f"Location: Anywhere ({info.label})"
+        if t_low == "online" and info.tier == ONLINE:
+            return True, f"Location: {info.label}"
+        if t_low == "kerala" and info.tier == KERALA:
+            return True, f"Location: {info.label}"
+        if t_low == "india" and info.tier in (KERALA, INDIA_FAR, INDIA_UNKNOWN):
+            return True, f"Location: {info.label}"
+        if t_low == "international" and info.tier == ABROAD:
+            return True, f"Location: {info.label}"
+        if t_low not in ("online", "kerala", "india", "international") and t_low in loc_text:
+            return True, f"Location match: {target} ({info.label})"
 
-    return False, "Location does not match"
+    return False, f"Location does not match ({info.label})"
 
 
 def match_mode(pref_modes: List[str], event: HackathonEvent) -> Tuple[bool, str]:

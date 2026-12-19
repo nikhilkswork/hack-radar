@@ -30,13 +30,18 @@ class MLHSourceAdapter(SourceAdapter):
             mode_meta = node.find("meta", attrs={"itemprop": "eventAttendanceMode"})
             item["attendance_mode"] = mode_meta.get("content") if mode_meta else ""
 
-            # Name / Title: Check headings inside or itemprop="name"
-            h3 = node.find("h3")
-            if h3:
-                item["title"] = h3.text.strip()
+            # Name / Title: the card heading. Don't use the first itemprop="name":
+            # that one belongs to the nested location (e.g. "Hyderabad, Telangana").
+            heading = node.find(["h3", "h4"])
+            if heading:
+                item["title"] = heading.get_text(" ", strip=True)
             else:
-                name_tag = node.find(attrs={"itemprop": "name"})
-                item["title"] = name_tag.text.strip() if name_tag else "MLH Hackathon"
+                name_tag = next(
+                    (t for t in node.find_all(attrs={"itemprop": "name"})
+                     if not t.find_parent(attrs={"itemprop": "location"})),
+                    None,
+                )
+                item["title"] = name_tag.get_text(" ", strip=True) if name_tag else "MLH Hackathon"
 
             # Dates
             start_meta = node.find("meta", attrs={"itemprop": "startDate"})
@@ -46,18 +51,20 @@ class MLHSourceAdapter(SourceAdapter):
             if end_meta:
                 item["endDate"] = end_meta.get("content")
 
-            # Location details
+            # Location details (address parts are <meta content="..."> tags)
             loc_tag = node.find(attrs={"itemprop": "location"})
-            item["location_text"] = loc_tag.text.strip() if loc_tag else ""
-            
-            locality = node.find(attrs={"itemprop": "addressLocality"})
-            item["city"] = locality.text.strip() if locality else ""
+            loc_name = loc_tag.find(attrs={"itemprop": "name"}) if loc_tag else None
+            item["location_text"] = loc_name.get_text(" ", strip=True).replace(" ,", ",") if loc_name else ""
 
-            region = node.find(attrs={"itemprop": "addressRegion"})
-            item["state"] = region.text.strip() if region else ""
+            def prop(name):
+                tag = node.find(attrs={"itemprop": name})
+                if not tag:
+                    return ""
+                return (tag.get("content") or tag.get_text(" ", strip=True)).strip()
 
-            country_node = node.find(attrs={"itemprop": "addressCountry"})
-            item["country"] = (country_node.get("content") or country_node.text.strip()) if country_node else ""
+            item["city"] = prop("addressLocality")
+            item["state"] = prop("addressRegion")
+            item["country"] = prop("addressCountry")
 
             # Image
             img = node.find("img")
@@ -85,6 +92,8 @@ class MLHSourceAdapter(SourceAdapter):
         city = raw.get("city")
         state = raw.get("state")
         country = raw.get("country")
+        if country and country.upper() == "IN":
+            country = "India"
         
         loc_parts = [p for p in [city, state, country] if p]
         loc_str = "Online" if is_online else (", ".join(loc_parts) if loc_parts else (raw.get("location_text") or "In-Person"))

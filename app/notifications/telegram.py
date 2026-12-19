@@ -5,6 +5,7 @@ from typing import Optional, Dict, Any, List, Tuple
 import requests
 from app.config import settings
 from app.models.hackathon import HackathonEvent
+from app.matching.location import classify_location
 
 logger = logging.getLogger("hackradar.notifications.telegram")
 
@@ -56,6 +57,8 @@ def format_hackathon_message(event: HackathonEvent) -> str:
         f"🏢 <b>Organizer:</b>\n{event.organizer or 'Community / Organization'}",
         "",
         f"📍 <b>Location:</b>\n{event.location or 'Global'}",
+        "",
+        f"🧭 <b>Reach:</b>\n{classify_location(event).label}",
         "",
         f"🌐 <b>Mode:</b>\n{mode_str}",
         "",

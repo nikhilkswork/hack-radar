@@ -42,8 +42,25 @@ class UnstopSourceAdapter(SourceAdapter):
         region = (raw.get("region") or "").lower()
         is_online = region == "online"
         
+        # Venue address, e.g. {"city": "Surat", "state": "Gujarat", "country": {"name": "India"}}
+        addr = raw.get("address_with_country_logo") or {}
+        if not isinstance(addr, dict):
+            addr = {}
+        city = None if is_online else (addr.get("city") or None)
+        state = None if is_online else (addr.get("state") or None)
+        addr_country = addr.get("country") or {}
+        country_name = addr_country.get("name") if isinstance(addr_country, dict) else None
+
         locations = raw.get("locations") or []
-        loc_str = "Online" if is_online else (", ".join(locations) if locations else "India (In-Person)")
+        place = ", ".join(p for p in [city, state, country_name] if p)
+        if is_online:
+            loc_str = "Online"
+        elif place:
+            loc_str = place
+        elif locations:
+            loc_str = ", ".join(str(x) for x in locations)
+        else:
+            loc_str = "India (In-Person)"
 
         # Dates
         end_date = parse_flexible_date(raw.get("end_date"))
@@ -94,7 +111,9 @@ class UnstopSourceAdapter(SourceAdapter):
             registration_url=full_url,
             image_url=img,
             location=loc_str,
-            country="India" if not is_online else None,
+            country=None if is_online else (country_name or "India"),
+            state=state,
+            city=city,
             online=is_online,
             hybrid=False,
             end_datetime=end_date,

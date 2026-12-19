@@ -56,7 +56,7 @@ Never print, log or commit secret values. Keep `.env` out of git.
 ## Next features (in order)
 
 1. ~~Disable the Tathva source.~~ Done 2026-12-19: off by default, and `RETIRED_SOURCES` in `app/database/crud.py` switches it off in existing databases on startup. The adapter is kept so old rows still work.
-2. Location filter for Kerala: prefer offline events in Kerala, online events open to India, and flag far-away events (Bengaluru, Chennai, etc.) separately. Later: real travel time from the user's home city.
+2. Location filter for Kerala: prefer offline events in Kerala, online events open to India, and flag far-away events (Bengaluru, Chennai, etc.) separately. First version done 2026-12-19: `app/matching/location.py` puts each event in a tier (kerala / online / india_far / india_unknown / abroad / unknown); the matcher's Kerala/Online/India/International preferences use it, and alerts show a "Reach" line. Still to do: a "nearby" tier for border cities (Coimbatore, Mangaluru, Nagercoil), Devfolio events that only say "In-Person", and later real travel time from the user's home city.
 3. Cost fields: entry fee, food/accommodation provided, travel reimbursement.
 4. Skip events whose registration deadline has passed.
 
