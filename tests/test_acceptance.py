@@ -84,7 +84,7 @@ def test_full_acceptance_flow(test_db):
         categories=["AI / ML"],
         tags=["GenAI", "India"],
         status="open",
-        is_demo=True
+        is_demo=False
     )
 
     # Mock telegram sending

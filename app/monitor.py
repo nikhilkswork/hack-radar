@@ -39,6 +39,9 @@ def main():
         print(f"  Total Events Found:   {results['total_events_found']}")
         print(f"  Genuinely New Events: {results['new_events_found']}")
         print(f"  Notifications Sent:   {results['notifications_sent']}")
+        if results.get("notifications_held_back"):
+            print(f"  Held Back:            {results['notifications_held_back']} "
+                  f"({results.get('notifications_stop_reason') or 'per-run cap'})")
         print(f"  Sources Succeeded:    {results['sources_succeeded']}/{results['sources_checked']}")
         print(f"  Status:               {results['status'].upper()}")
         print("=" * 50)

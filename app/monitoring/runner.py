@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from app.database.schema import Source, Hackathon, MonitorRun, utc_now
 from app.database.crud import upsert_hackathon, log_error
 from app.sources.registry import source_registry
-from app.notifications.sender import dispatch_hackathon_notifications
+from app.notifications.sender import dispatch_hackathon_notifications, SendBudget
+from app.config import settings
 from app.models.hackathon import HackathonEvent
 
 logger = logging.getLogger("hackradar.monitor")
@@ -35,6 +36,7 @@ def run_monitoring_cycle(db: Session, force_demo: bool = False) -> Dict[str, Any
     notifications_sent = 0
     sources_succeeded = 0
     sources_failed = 0
+    budget = SendBudget(limit=settings.MAX_NOTIFICATIONS_PER_RUN)
 
     for db_source, adapter in enabled_adapters:
         s_name = db_source.name
@@ -69,7 +71,7 @@ def run_monitoring_cycle(db: Session, force_demo: bool = False) -> Dict[str, Any
                     source_new_count += 1
                     new_events_found += 1
                     # Dispatch Telegram notifications for new event
-                    notifs = dispatch_hackathon_notifications(db, hackathon_obj, ev)
+                    notifs = dispatch_hackathon_notifications(db, hackathon_obj, ev, budget)
                     notifications_sent += notifs
 
             duration = time.time() - t0
@@ -106,6 +108,10 @@ def run_monitoring_cycle(db: Session, force_demo: bool = False) -> Dict[str, Any
                 "error": error_msg
             }
 
+    if budget.held_back:
+        logger.warning(f"{budget.held_back} matching alert(s) held back this run "
+                       f"({budget.stop_reason or f'cap of {budget.limit} per run'}).")
+
     completed_time = utc_now()
     overall_status = "success"
     if sources_failed > 0:
@@ -133,6 +139,8 @@ def run_monitoring_cycle(db: Session, force_demo: bool = False) -> Dict[str, Any
         "total_events_found": total_events_found,
         "new_events_found": new_events_found,
         "notifications_sent": notifications_sent,
+        "notifications_held_back": budget.held_back,
+        "notifications_stop_reason": budget.stop_reason,
         "sources": source_results
     }
 

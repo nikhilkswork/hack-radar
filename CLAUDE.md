@@ -46,6 +46,10 @@ Never print, log or commit secret values. Keep `.env` out of git.
 - Cap messages per run (e.g. 10) and respect Telegram's rate limits / 429 `retry_after`.
 - If the bot token is invalid (401/403), log a clear error and skip sending, but don't fail the whole discovery run.
 
+Status (2026-12-19): all four are implemented. `SendBudget` in `app/notifications/sender.py` caps a run at `MAX_NOTIFICATIONS_PER_RUN` (default 10) and stops on 401 or repeated 429. A 403 pauses that user. `TelegramNotifier.send_message` waits for short `retry_after` values and spaces sends 1.1s apart. Demo events return early. Limitation: matches held back by the cap are not queued for the next run.
+
+To test without Telegram: `python -m app.preview --locations Kerala,Online --show-messages` (sends and saves nothing).
+
 ## Rules for sources
 
 - Prefer official APIs, RSS or public JSON. Check robots.txt and terms.

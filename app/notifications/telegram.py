@@ -1,6 +1,6 @@
-import os
 from datetime import datetime, timezone
 import logging
+import time
 from typing import Optional, Dict, Any, List, Tuple
 import requests
 from app.config import settings
@@ -97,9 +97,28 @@ def format_hackathon_message(event: HackathonEvent) -> str:
 
 
 class TelegramNotifier:
-    def __init__(self, token: Optional[str] = None):
+    # Telegram allows about 1 message/second to a chat; stay a bit under that.
+    MIN_SECONDS_BETWEEN_SENDS = 1.1
+    # If Telegram asks us to wait longer than this, give up for this run.
+    MAX_RETRY_AFTER_SECONDS = 30
+
+    def __init__(self, token: Optional[str] = None, sleep=time.sleep, clock=time.monotonic):
         self.token = token if token is not None else settings.TELEGRAM_BOT_TOKEN
         self.base_url = f"https://api.telegram.org/bot{self.token}" if self.token else None
+        self._sleep = sleep
+        self._clock = clock
+        self._last_send_at: Optional[float] = None
+        # HTTP status / Telegram error code of the last failed send (401, 403, 429, ...)
+        self.last_error_code: Optional[int] = None
+        # Set once Telegram rejects the token; no further sends are attempted.
+        self.auth_failed = False
+
+    def _wait_for_pacing(self):
+        if self._last_send_at is not None:
+            wait = self.MIN_SECONDS_BETWEEN_SENDS - (self._clock() - self._last_send_at)
+            if wait > 0:
+                self._sleep(wait)
+        self._last_send_at = self._clock()
 
     def send_message(
         self,
@@ -110,9 +129,20 @@ class TelegramNotifier:
         reply_markup: Optional[Dict[str, Any]] = None,
         retries: int = 2
     ) -> Tuple[bool, Optional[str]]:
-        """Send message via Telegram Bot API with retries"""
+        """
+        Send a message via the Bot API.
+
+        - 429: wait for Telegram's retry_after (if short) and retry, else give up.
+        - 401: token rejected; remember it and stop sending for this process.
+        - 400/403: retrying won't help (bad request / user blocked the bot).
+        - network errors and 5xx: retry with a short backoff.
+        """
+        self.last_error_code = None
         if not self.token or not self.base_url:
             return False, "TELEGRAM_BOT_TOKEN is not configured"
+        if self.auth_failed:
+            self.last_error_code = 401
+            return False, "Telegram rejected the bot token earlier; not sending"
 
         url = f"{self.base_url}/sendMessage"
         payload = {
@@ -126,16 +156,44 @@ class TelegramNotifier:
 
         last_error = None
         for attempt in range(retries + 1):
+            self._wait_for_pacing()
             try:
                 resp = requests.post(url, json=payload, timeout=10)
-                res_data = resp.json()
+                try:
+                    res_data = resp.json()
+                except ValueError:
+                    res_data = {}
                 if resp.status_code == 200 and res_data.get("ok"):
                     return True, None
+
+                code = res_data.get("error_code") or resp.status_code
                 last_error = res_data.get("description") or f"HTTP {resp.status_code}"
-                logger.warning(f"Telegram send attempt {attempt + 1} failed: {last_error}")
-            except Exception as e:
+                self.last_error_code = code
+
+                if code == 401:
+                    self.auth_failed = True
+                    logger.error("❌ Telegram rejected the bot token (401 Unauthorized). "
+                                 "Check TELEGRAM_BOT_TOKEN. Skipping all sends this run.")
+                    return False, last_error
+                if code == 429:
+                    retry_after = (res_data.get("parameters") or {}).get("retry_after", 5)
+                    if retry_after > self.MAX_RETRY_AFTER_SECONDS or attempt == retries:
+                        logger.warning(f"Telegram rate limit (429), retry_after={retry_after}s. Giving up for now.")
+                        return False, f"Rate limited by Telegram (retry_after={retry_after}s)"
+                    logger.warning(f"Telegram rate limit (429). Waiting {retry_after}s before retrying.")
+                    self._sleep(retry_after + 1)
+                    continue
+                if code in (400, 403):
+                    logger.warning(f"Telegram refused message to {chat_id} ({code}): {last_error}")
+                    return False, last_error
+
+                logger.warning(f"Telegram send attempt {attempt + 1} failed ({code}): {last_error}")
+            except requests.exceptions.RequestException as e:
                 last_error = str(e)
                 logger.warning(f"Telegram send exception on attempt {attempt + 1}: {e}")
+
+            if attempt < retries:
+                self._sleep(2 ** attempt)
 
         return False, last_error
 

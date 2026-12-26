@@ -43,6 +43,8 @@ class Settings:
     # Telegram
     TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
     TELEGRAM_CHAT_ID: str = os.getenv("TELEGRAM_CHAT_ID", "")
+    # Hard cap on alerts sent in one monitor run (keeps the bot from looking like spam)
+    MAX_NOTIFICATIONS_PER_RUN: int = int(os.getenv("MAX_NOTIFICATIONS_PER_RUN", "10"))
 
     # Admin Auth
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
